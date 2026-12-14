@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnimoSched — DLSU Term Schedule Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("dlsu_sched_theme_v1");
+        var theme =
+          saved === "dark" || saved === "light"
+            ? saved
+            : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="js/constants.js" defer></script>
+  <script src="js/scheduler.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">AS</div>
+        <div>
+          <h1 class="brand-title">AnimoSched</h1>
+          <p class="brand-subtitle">DLSU Term Schedule Planner &bull; 7:30 AM – 9:15 PM</p>
+        </div>
+      </div>
+
+      <div class="header-actions no-print">
+        <button type="button" id="btn-theme-toggle" class="btn btn-secondary" title="Toggle Dark Mode" aria-pressed="false">
+          Dark Mode
+        </button>
+        <button type="button" id="btn-load-sample" class="btn btn-secondary" title="Load sample DLSU classes">
+          Load Sample
+        </button>
+        <button type="button" id="btn-export" class="btn btn-secondary" title="Export schedule as JSON">
+          Export JSON
+        </button>
+        <button type="button" id="btn-import" class="btn btn-secondary" title="Import schedule from JSON">
+          Import JSON
+        </button>
+        <input type="file" id="import-file-input" accept="application/json,.json" hidden />
+        <button type="button" id="btn-print" class="btn btn-primary" title="Print final schedule">
+          Print
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- Live Stats Bar -->
+    <section class="stats-bar" aria-label="Schedule statistics">
+      <div class="stat-card">
+        <span class="stat-label">Total Units</span>
+        <span class="stat-value" id="stat-units">0</span>
+        <span class="stat-sub" id="stat-active-count">0 active classes</span>
+      </div>
+
+      <div class="stat-card" id="stat-conflict-card">
+        <span class="stat-label">Conflicts</span>
+        <span class="stat-value" id="stat-conflicts">0</span>
+        <span class="stat-sub" id="stat-conflict-sub">No overlaps</span>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">Weekly Hours</span>
+        <span class="stat-value" id="stat-hours">0h</span>
+        <span class="stat-sub" id="stat-sessions">0 sessions / wk</span>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">Campus Days</span>
+        <span class="stat-value stat-value-sm" id="stat-campus-days">None</span>
+        <span class="stat-sub">F2F or Hybrid days</span>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">Modality Split</span>
+        <div class="modality-split" id="stat-modalities">
+          <span class="mod-pill mod-f2f">0 F2F</span>
+          <span class="mod-pill mod-online">0 Online</span>
+          <span class="mod-pill mod-async">0 Async</span>
+          <span class="mod-pill mod-hybrid">0 Hybrid</span>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">Daily Span</span>
+        <span class="stat-value stat-value-sm" id="stat-span">—</span>
+        <span class="stat-sub">Earliest to latest</span>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="workspace-grid">
+      <!-- Left Sidebar: Add/Edit Form + Class List -->
+      <aside class="sidebar no-print">
+        <!-- Add / Edit Class Form -->
+        <section class="card form-card" aria-labelledby="form-heading">
+          <div class="card-header">
+            <h2 id="form-heading" class="card-title">Add Class</h2>
+            <span id="edit-mode-badge" class="badge badge-amber" hidden>Editing</span>
+          </div>
+
+          <form id="class-form" novalidate>
+            <div class="form-row two-col">
+              <div class="field">
+                <label for="input-code">Course Code <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="input-code"
+                  placeholder="e.g. CCPROG1"
+                  maxlength="24"
+                  required
+                  autocomplete="off"
+                />
+              </div>
+              <div class="field">
+                <label for="input-section">Section</label>
+                <input
+                  type="text"
+                  id="input-section"
+                  placeholder="e.g. S11"
+                  maxlength="12"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+
+            <div class="form-row two-col">
+              <div class="field">
+                <label for="input-prof">Professor Name</label>
+                <input
+                  type="text"
+                  id="input-prof"
+                  placeholder="e.g. Dr. Santos / TBA"
+                  maxlength="48"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="field">
+                <label for="input-room">Room Number</label>
+                <input
+                  type="text"
+                  id="input-room"
+                  placeholder="e.g. G304 / Online"
+                  maxlength="24"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <div class="label-with-quick">
+                  <label for="input-units">Units <span class="req">*</span></label>
+                  <div class="quick-chips" aria-label="Quick unit presets">
+                    <button type="button" class="chip-btn unit-quick" data-units="1">1</button>
+                    <button type="button" class="chip-btn unit-quick" data-units="2">2</button>
+                    <button type="button" class="chip-btn unit-quick" data-units="3">3</button>
+                    <button type="button" class="chip-btn unit-quick" data-units="4">4</button>
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  id="input-units"
+                  min="0"
+                  max="12"
+                  step="0.5"
+                  value="3"
+                  required
+                />
+              </div>
+            </div>
+
+            <!-- Class Type -->
+            <div class="form-row">
+              <div class="field">
+                <label>Class Type</label>
+                <div class="segmented-control" id="type-selector" role="tablist" aria-label="Class type">
+                  <button type="button" class="seg-btn active" data-type="normal">Normal (1.5h)</button>
+                  <button type="button" class="seg-btn" data-type="lab">Lab (3h)</button>
+                  <button type="button" class="seg-btn" data-type="pe">PE (2h)</button>
+                  <button type="button" class="seg-btn" data-type="special">Special (1h)</button>
+                  <button type="button" class="seg-btn" data-type="custom">Custom</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Class Time Slot (dynamic per type) -->
+            <div class="form-row">
+              <div class="field" id="time-preset-wrap">
+                <label for="select-time-slot">Class Time</label>
+                <select id="select-time-slot"></select>
+              </div>
+
+              <div class="field" id="time-custom-wrap" hidden>
+                <label>Custom Time (7:30 AM – 9:15 PM)</label>
+                <div class="custom-time-row">
+                  <select id="select-custom-start" aria-label="Start time"></select>
+                  <span class="time-sep">to</span>
+                  <select id="select-custom-end" aria-label="End time"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Class Days -->
+            <div class="form-row">
+              <div class="field">
+                <div class="label-with-quick">
+                  <label>Class Days <span class="req">*</span></label>
+                  <div class="quick-chips" aria-label="Day pattern presets">
+                    <button type="button" class="chip-btn day-preset" data-days="M,H">MH</button>
+                    <button type="button" class="chip-btn day-preset" data-days="T,F">TF</button>
+                    <button type="button" class="chip-btn day-preset" data-days="M,W">MW</button>
+                    <button type="button" class="chip-btn day-preset" data-days="W">W</button>
+                    <button type="button" class="chip-btn day-preset" data-days="S">S</button>
+                  </div>
+                </div>
+                <div class="day-toggles" id="day-toggles">
+                  <button type="button" class="day-btn active" data-day="M">M</button>
+                  <button type="button" class="day-btn" data-day="T">T</button>
+                  <button type="button" class="day-btn" data-day="W">W</button>
+                  <button type="button" class="day-btn active" data-day="H">H</button>
+                  <button type="button" class="day-btn" data-day="F">F</button>
+                  <button type="button" class="day-btn" data-day="S">S</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Per-Day Modality -->
+            <div class="form-row">
+              <div class="field">
+                <label>Modality per Day</label>
+                <div id="modality-per-day" class="modality-list"></div>
+              </div>
+            </div>
+
+            <!-- Color Swatch -->
+            <div class="form-row">
+              <div class="field">
+                <label>Block Color</label>
+                <div id="color-picker" class="color-picker" role="radiogroup" aria-label="Block color"></div>
+              </div>
+            </div>
+
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+
+            <div class="form-actions">
+              <button type="submit" id="btn-submit" class="btn btn-primary btn-full">Add Class to List</button>
+              <button type="button" id="btn-cancel-edit" class="btn btn-secondary" hidden>Cancel</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Added Classes Checklist -->
+        <section class="card list-card" aria-labelledby="list-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="list-heading" class="card-title">Added Classes</h2>
+              <p class="card-subtitle" id="list-count-sub">0 / 0 included in schedule</p>
+            </div>
+            <div class="list-bulk-actions">
+              <button type="button" id="btn-select-all" class="text-btn">All</button>
+              <button type="button" id="btn-select-none" class="text-btn">None</button>
+              <button type="button" id="btn-clear-all" class="text-btn text-btn-danger">Clear</button>
+            </div>
+          </div>
+
+          <div id="class-list" class="class-list"></div>
+        </section>
+      </aside>
+
+      <!-- Right Main Content: Conflict Banner + Timetable + Final Summary -->
+      <section class="main-panel">
+        <!-- Conflict Alert Banner -->
+        <div id="conflict-banner" class="conflict-banner" role="alert" hidden>
+          <div class="conflict-banner-head">
+            <span class="conflict-icon" aria-hidden="true">&#9888;</span>
+            <strong id="conflict-banner-title">Schedule Conflicts Detected</strong>
+          </div>
+          <ul id="conflict-banner-list" class="conflict-list"></ul>
+        </div>
+
+        <!-- Proportional Timetable Visualizer -->
+        <section class="card timetable-card" aria-labelledby="visualizer-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="visualizer-heading" class="card-title">Weekly Schedule Visualizer</h2>
+              <p class="card-subtitle">Proportional to scale (7:30 AM – 9:15 PM &bull; 15-min break intervals shown)</p>
+            </div>
+            <div class="legend">
+              <span class="legend-item"><span class="legend-dot mod-f2f"></span>F2F</span>
+              <span class="legend-item"><span class="legend-dot mod-online"></span>Online</span>
+              <span class="legend-item"><span class="legend-dot mod-async"></span>Async</span>
+              <span class="legend-item"><span class="legend-dot mod-hybrid"></span>Hybrid</span>
+              <span class="legend-item"><span class="legend-dot legend-conflict"></span>Conflict</span>
+            </div>
+          </div>
+
+          <div class="timetable-scroll">
+            <div class="timetable-wrapper">
+              <div class="timetable-header">
+                <div class="time-col-head">Time</div>
+                <div class="day-col-head">Mon (M)</div>
+                <div class="day-col-head">Tue (T)</div>
+                <div class="day-col-head">Wed (W)</div>
+                <div class="day-col-head">Thu (H)</div>
+                <div class="day-col-head">Fri (F)</div>
+                <div class="day-col-head">Sat (S)</div>
+              </div>
+
+              <div class="timetable-body" id="timetable-body">
+                <div class="time-axis" id="time-axis"></div>
+                <div class="day-columns" id="day-columns">
+                  <div class="day-col" data-day="M"></div>
+                  <div class="day-col" data-day="T"></div>
+                  <div class="day-col" data-day="W"></div>
+                  <div class="day-col" data-day="H"></div>
+                  <div class="day-col" data-day="F"></div>
+                  <div class="day-col" data-day="S"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Final Schedule Summary Table -->
+        <section class="card summary-card" aria-labelledby="summary-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="summary-heading" class="card-title">Final Schedule Summary</h2>
+              <p class="card-subtitle">Checked classes included in your final term load</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="summary-table">
+              <thead>
+                <tr>
+                  <th>Course</th>
+                  <th>Type</th>
+                  <th>Days &amp; Modality</th>
+                  <th>Time</th>
+                  <th>Room</th>
+                  <th>Professor</th>
+                  <th class="num-col">Units</th>
+                </tr>
+              </thead>
+              <tbody id="summary-tbody"></tbody>
+              <tfoot id="summary-tfoot"></tfoot>
+            </table>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
