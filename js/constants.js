@@ -47,6 +47,23 @@
     return formatMinsCompact(startMin) + " – " + formatMinsCompact(endMin);
   }
 
+  function formatMinsNoSuffix(mins) {
+    var h24 = Math.floor(mins / 60);
+    var m = mins % 60;
+    var h12 = h24 % 12;
+    if (h12 === 0) h12 = 12;
+    return h12 + ":" + (m < 10 ? "0" + m : m);
+  }
+
+  function formatRangeCompact(startMin, endMin) {
+    var sSuffix = startMin >= 720 ? "PM" : "AM";
+    var eSuffix = endMin >= 720 ? "PM" : "AM";
+    if (sSuffix === eSuffix) {
+      return formatMinsNoSuffix(startMin) + " – " + formatMinsNoSuffix(endMin) + " " + eSuffix;
+    }
+    return formatMinsCompact(startMin) + " – " + formatMinsCompact(endMin);
+  }
+
   // Exact DLSU class time presets
   var TIME_SLOTS = {
     normal: [
@@ -126,14 +143,14 @@
   });
 
   var COLORS = [
-    { id: "emerald", accent: "#059669", bg: "#ecfdf5", darkBg: "rgba(16, 185, 129, 0.20)" },
-    { id: "sky", accent: "#0284c7", bg: "#f0f9ff", darkBg: "rgba(14, 165, 233, 0.20)" },
-    { id: "indigo", accent: "#4f46e5", bg: "#eef2ff", darkBg: "rgba(99, 102, 241, 0.22)" },
-    { id: "amber", accent: "#d97706", bg: "#fffbeb", darkBg: "rgba(245, 158, 11, 0.20)" },
-    { id: "rose", accent: "#e11d48", bg: "#fff1f2", darkBg: "rgba(244, 63, 94, 0.20)" },
-    { id: "violet", accent: "#7c3aed", bg: "#f5f3ff", darkBg: "rgba(139, 92, 246, 0.22)" },
-    { id: "teal", accent: "#0d9488", bg: "#f0fdfa", darkBg: "rgba(20, 184, 166, 0.20)" },
-    { id: "orange", accent: "#ea580c", bg: "#fff7ed", darkBg: "rgba(249, 115, 22, 0.20)" }
+    { id: "emerald", accent: "#10b981", bg: "#ecfdf5", darkBg: "#112822" },
+    { id: "sky", accent: "#0ea5e9", bg: "#f0f9ff", darkBg: "#112433" },
+    { id: "indigo", accent: "#6366f1", bg: "#eef2ff", darkBg: "#1a1e36" },
+    { id: "amber", accent: "#f59e0b", bg: "#fffbeb", darkBg: "#2b2111" },
+    { id: "rose", accent: "#f43f5e", bg: "#fff1f2", darkBg: "#2e151d" },
+    { id: "violet", accent: "#8b5cf6", bg: "#f5f3ff", darkBg: "#221936" },
+    { id: "teal", accent: "#14b8a6", bg: "#f0fdfa", darkBg: "#102827" },
+    { id: "orange", accent: "#f97316", bg: "#fff7ed", darkBg: "#2e1c12" }
   ];
 
   var SAMPLE_CLASSES = [
@@ -252,6 +269,7 @@
     COLORS: COLORS,
     SAMPLE_CLASSES: SAMPLE_CLASSES,
     formatMins: formatMins,
-    formatRange: formatRange
+    formatRange: formatRange,
+    formatRangeCompact: formatRangeCompact
   };
 })(window);

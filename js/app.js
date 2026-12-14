@@ -714,10 +714,10 @@
       var day = colEl.getAttribute("data-day");
       colEl.innerHTML = "";
 
-      // Horizontal grid lines for DLSU blocks & 15-min break boundaries
+      // Clean horizontal grid lines at class start boundaries
       C.GRID_TICKS.forEach(function (tick) {
-        if (tick.mins === C.MIN_TIME || tick.mins === C.MAX_TIME) return;
-        var line = createEl("div", "grid-line" + (tick.isBreak ? " is-break" : ""));
+        if (tick.mins === C.MIN_TIME || tick.mins === C.MAX_TIME || tick.isBreak) return;
+        var line = createEl("div", "grid-line");
         line.style.top = ((tick.mins - C.MIN_TIME) / C.TOTAL_MINS) * 100 + "%";
         colEl.appendChild(line);
       });
@@ -760,11 +760,12 @@
 
         block.style.top = topPct + "%";
         block.style.height = heightPct + "%";
-        block.style.left = "calc(" + leftPct + "% + 2px)";
-        block.style.width = "calc(" + widthPct + "% - 4px)";
+        block.style.setProperty("--block-height", heightPct + "%");
+        block.style.left = "calc(" + leftPct + "% + 3px)";
+        block.style.width = "calc(" + widthPct + "% - 6px)";
         block.style.setProperty("--block-accent", color.accent);
         block.style.setProperty("--block-bg", color.bg);
-        block.style.setProperty("--block-dark-bg", color.darkBg || "rgba(16, 185, 129, 0.20)");
+        block.style.setProperty("--block-dark-bg", color.darkBg || "#112822");
 
         var mod = (cls.modalities && cls.modalities[day]) || "F2F";
         var modClass = C.MODALITY_MAP[mod] ? C.MODALITY_MAP[mod].className : "mod-f2f";
@@ -786,17 +787,25 @@
         block.title = titleText;
 
         var head = createEl("div", "block-head");
-        head.appendChild(
-          createEl("span", "block-code", cls.code + (cls.section ? " " + cls.section : ""))
-        );
+        var titleGroup = createEl("div", "block-title-group");
+        titleGroup.appendChild(createEl("span", "block-code", cls.code));
+        if (cls.section) {
+          titleGroup.appendChild(createEl("span", "block-section", cls.section));
+        }
+        head.appendChild(titleGroup);
         head.appendChild(createEl("span", "block-mod-tag " + modClass, mod));
         block.appendChild(head);
 
-        block.appendChild(createEl("div", "block-time", C.formatRange(cls.startMin, cls.endMin)));
+        block.appendChild(
+          createEl("div", "block-time", C.formatRangeCompact(cls.startMin, cls.endMin))
+        );
 
-        if (duration > 65) {
-          block.appendChild(createEl("div", "block-meta", roomPart + " • " + cls.professor));
+        var details = createEl("div", "block-details");
+        if (dayRoom) {
+          details.appendChild(createEl("div", "block-room", "Rm " + dayRoom));
         }
+        details.appendChild(createEl("div", "block-prof", cls.professor));
+        block.appendChild(details);
 
         if (isConflict) {
           block.appendChild(createEl("div", "block-conflict-tag", "⚠ Conflict"));
