@@ -14,6 +14,7 @@
     formType: "normal",
     selectedDays: ["M", "H"],
     dayModalities: { M: "F2F", H: "F2F" },
+    dayRooms: { M: "", H: "" },
     selectedColorIndex: 0,
     unitsManuallyEdited: false
   };
@@ -28,7 +29,6 @@
     dom.inputCode = document.getElementById("input-code");
     dom.inputSection = document.getElementById("input-section");
     dom.inputProf = document.getElementById("input-prof");
-    dom.inputRoom = document.getElementById("input-room");
     dom.inputUnits = document.getElementById("input-units");
     dom.typeSelector = document.getElementById("type-selector");
     dom.timePresetWrap = document.getElementById("time-preset-wrap");
@@ -123,6 +123,56 @@
       item.endMin <= C.MAX_TIME &&
       item.endMin > item.startMin
     );
+  }
+
+  function isRoomModality(mod) {
+    return mod === "F2F" || mod === "Hybrid";
+  }
+
+  function getDayRoom(cls, day) {
+    var mod = (cls.modalities && cls.modalities[day]) || "F2F";
+    if (!isRoomModality(mod)) {
+      return "";
+    }
+    if (cls.rooms && typeof cls.rooms[day] === "string" && cls.rooms[day].trim()) {
+      return cls.rooms[day].trim();
+    }
+    return (cls.room && cls.room.trim()) || "TBA";
+  }
+
+  function formatClassRoomsSummary(cls) {
+    var roomEntries = [];
+    var nonRoomMods = [];
+
+    cls.days.forEach(function (d) {
+      var mod = (cls.modalities && cls.modalities[d]) || "F2F";
+      if (isRoomModality(mod)) {
+        roomEntries.push({ day: d, room: getDayRoom(cls, d) });
+      } else if (nonRoomMods.indexOf(mod) === -1) {
+        nonRoomMods.push(mod);
+      }
+    });
+
+    if (!roomEntries.length) {
+      return nonRoomMods.length ? nonRoomMods.join(" / ") : "Online";
+    }
+
+    var uniqueRooms = [];
+    roomEntries.forEach(function (entry) {
+      if (uniqueRooms.indexOf(entry.room) === -1) {
+        uniqueRooms.push(entry.room);
+      }
+    });
+
+    if (uniqueRooms.length === 1) {
+      return uniqueRooms[0];
+    }
+
+    return roomEntries
+      .map(function (entry) {
+        return entry.day + ": " + entry.room;
+      })
+      .join(", ");
   }
 
   /* ------------------------------------------------------------------
@@ -228,8 +278,9 @@
       var dayInfo = C.DAY_MAP[day];
 
       var row = createEl("div", "modality-row");
+      var topRow = createEl("div", "modality-row-top");
       var tag = createEl("span", "modality-day-tag", dayInfo.short + " (" + day + ")");
-      row.appendChild(tag);
+      topRow.appendChild(tag);
 
       var pills = createEl("div", "modality-pills");
       C.MODALITIES.forEach(function (mod) {
@@ -248,7 +299,31 @@
         pills.appendChild(btn);
       });
 
-      row.appendChild(pills);
+      topRow.appendChild(pills);
+      row.appendChild(topRow);
+
+      if (isRoomModality(currentMod)) {
+        var roomRow = createEl("div", "modality-room-row");
+        var roomLbl = createEl("label", "modality-room-label", "Room (" + day + ")");
+        var roomInputId = "input-room-" + day;
+        roomLbl.setAttribute("for", roomInputId);
+
+        var roomInput = createEl("input", "day-room-input");
+        roomInput.type = "text";
+        roomInput.id = roomInputId;
+        roomInput.placeholder = "e.g. G304";
+        roomInput.maxLength = 24;
+        roomInput.autocomplete = "off";
+        roomInput.value = state.dayRooms[day] || "";
+        roomInput.addEventListener("input", function () {
+          state.dayRooms[day] = roomInput.value;
+        });
+
+        roomRow.appendChild(roomLbl);
+        roomRow.appendChild(roomInput);
+        row.appendChild(roomRow);
+      }
+
       dom.modalityPerDay.appendChild(row);
     });
   }
@@ -290,6 +365,7 @@
 
     state.selectedDays = ["M", "H"];
     state.dayModalities = { M: "F2F", H: "F2F" };
+    state.dayRooms = { M: "", H: "" };
     state.selectedColorIndex = state.classes.length % C.COLORS.length;
 
     setFormType("normal", false);
@@ -312,11 +388,21 @@
     dom.inputCode.value = cls.code || "";
     dom.inputSection.value = cls.section || "";
     dom.inputProf.value = cls.professor || "";
-    dom.inputRoom.value = cls.room || "";
     dom.inputUnits.value = String(cls.units);
 
     state.selectedDays = cls.days.slice();
     state.dayModalities = Object.assign({}, cls.modalities);
+    state.dayRooms = {};
+    state.selectedDays.forEach(function (d) {
+      var mod = state.dayModalities[d] || "F2F";
+      if (isRoomModality(mod)) {
+        var existingRoom =
+          (cls.rooms && typeof cls.rooms[d] === "string" && cls.rooms[d]) || cls.room || "";
+        state.dayRooms[d] = existingRoom === "TBA" ? "" : existingRoom;
+      } else {
+        state.dayRooms[d] = "";
+      }
+    });
 
     var colorIdx = C.COLORS.findIndex(function (c) {
       return c.id === (cls.color && cls.color.id);
@@ -382,8 +468,13 @@
 
     var days = S.sortDays(state.selectedDays);
     var modalities = {};
+    var rooms = {};
     days.forEach(function (d) {
-      modalities[d] = state.dayModalities[d] || "F2F";
+      var mod = state.dayModalities[d] || "F2F";
+      modalities[d] = mod;
+      if (isRoomModality(mod)) {
+        rooms[d] = (state.dayRooms[d] || "").trim() || "TBA";
+      }
     });
 
     var color = C.COLORS[state.selectedColorIndex] || C.COLORS[0];
@@ -393,16 +484,18 @@
       code: code,
       section: (dom.inputSection.value || "").trim().toUpperCase(),
       professor: (dom.inputProf.value || "").trim() || "TBA",
-      room: (dom.inputRoom.value || "").trim() || "TBA",
+      room: "",
       type: state.formType,
       units: units,
       days: days,
       modalities: modalities,
+      rooms: rooms,
       startMin: time.startMin,
       endMin: time.endMin,
       color: color,
       included: true
     };
+    record.room = formatClassRoomsSummary(record);
 
     if (state.editingId) {
       var idx = state.classes.findIndex(function (c) {
@@ -551,14 +644,16 @@
 
       var meta = createEl("div", "class-meta");
       meta.appendChild(createEl("div", "", C.formatRange(cls.startMin, cls.endMin)));
-      meta.appendChild(createEl("div", "", cls.professor + " • Rm " + cls.room));
+      meta.appendChild(createEl("div", "", cls.professor + " • " + formatClassRoomsSummary(cls)));
       body.appendChild(meta);
 
       var dayChips = createEl("div", "class-day-chips");
       cls.days.forEach(function (d) {
         var mod = (cls.modalities && cls.modalities[d]) || "F2F";
         var modClass = C.MODALITY_MAP[mod] ? C.MODALITY_MAP[mod].className : "mod-f2f";
-        dayChips.appendChild(createEl("span", "day-mod-chip " + modClass, d + ": " + mod));
+        var dayRoom = getDayRoom(cls, d);
+        var chipText = dayRoom && dayRoom !== "TBA" ? d + ": " + mod + " (" + dayRoom + ")" : d + ": " + mod;
+        dayChips.appendChild(createEl("span", "day-mod-chip " + modClass, chipText));
       });
       body.appendChild(dayChips);
       card.appendChild(body);
@@ -673,6 +768,8 @@
 
         var mod = (cls.modalities && cls.modalities[day]) || "F2F";
         var modClass = C.MODALITY_MAP[mod] ? C.MODALITY_MAP[mod].className : "mod-f2f";
+        var dayRoom = getDayRoom(cls, day);
+        var roomPart = dayRoom ? "Rm " + dayRoom : mod;
 
         var titleText =
           cls.code +
@@ -683,8 +780,8 @@
           C.formatRange(cls.startMin, cls.endMin) +
           "\n" +
           cls.professor +
-          " • Rm " +
-          cls.room +
+          " • " +
+          roomPart +
           (isConflict ? "\n⚠ SCHEDULE CONFLICT" : "");
         block.title = titleText;
 
@@ -698,7 +795,7 @@
         block.appendChild(createEl("div", "block-time", C.formatRange(cls.startMin, cls.endMin)));
 
         if (duration > 65) {
-          block.appendChild(createEl("div", "block-meta", "Rm " + cls.room + " • " + cls.professor));
+          block.appendChild(createEl("div", "block-meta", roomPart + " • " + cls.professor));
         }
 
         if (isConflict) {
@@ -758,13 +855,15 @@
       cls.days.forEach(function (d) {
         var mod = (cls.modalities && cls.modalities[d]) || "F2F";
         var modClass = C.MODALITY_MAP[mod] ? C.MODALITY_MAP[mod].className : "mod-f2f";
-        chips.appendChild(createEl("span", "day-mod-chip " + modClass, d + ": " + mod));
+        var dayRoom = getDayRoom(cls, d);
+        var chipText = dayRoom && dayRoom !== "TBA" ? d + ": " + mod + " (" + dayRoom + ")" : d + ": " + mod;
+        chips.appendChild(createEl("span", "day-mod-chip " + modClass, chipText));
       });
       tdDays.appendChild(chips);
       tr.appendChild(tdDays);
 
       tr.appendChild(createEl("td", "", C.formatRange(cls.startMin, cls.endMin)));
-      tr.appendChild(createEl("td", "", cls.room));
+      tr.appendChild(createEl("td", "", formatClassRoomsSummary(cls)));
       tr.appendChild(createEl("td", "", cls.professor));
       tr.appendChild(createEl("td", "num-col", String(cls.units)));
 

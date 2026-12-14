@@ -147,6 +147,7 @@
       units: 3,
       days: ["M", "H"],
       modalities: { M: "F2F", H: "Online" },
+      rooms: { M: "G304" },
       startMin: 555, // 9:15 AM
       endMin: 645,   // 10:45 AM
       color: COLORS[0],
@@ -162,6 +163,7 @@
       units: 1,
       days: ["W"],
       modalities: { W: "F2F" },
+      rooms: { W: "GK302A" },
       startMin: 450, // 7:30 AM
       endMin: 630,   // 10:30 AM
       color: COLORS[6],
@@ -172,11 +174,12 @@
       code: "GEMATMW",
       section: "Y14",
       professor: "Prof. E. Tan",
-      room: "A1102",
+      room: "T: A1102, F: Y402",
       type: "normal",
       units: 3,
       days: ["T", "F"],
-      modalities: { T: "F2F", F: "Online" },
+      modalities: { T: "F2F", F: "F2F" },
+      rooms: { T: "A1102", F: "Y402" },
       startMin: 660, // 11:00 AM
       endMin: 750,   // 12:30 PM
       color: COLORS[1],
@@ -192,6 +195,7 @@
       units: 2,
       days: ["F"],
       modalities: { F: "F2F" },
+      rooms: { F: "Razon 9F" },
       startMin: 780, // 1:00 PM
       endMin: 900,   // 3:00 PM
       color: COLORS[3],
@@ -207,6 +211,7 @@
       units: 1,
       days: ["S"],
       modalities: { S: "F2F" },
+      rooms: { S: "LS209" },
       startMin: 600, // 10:00 AM
       endMin: 660,   // 11:00 AM
       color: COLORS[5],
@@ -222,6 +227,7 @@
       units: 3,
       days: ["M", "H"],
       modalities: { M: "Hybrid", H: "Async" },
+      rooms: { M: "Y405" },
       startMin: 555, // 9:15 AM (conflicts with CCPROG1 if toggled on!)
       endMin: 645,
       color: COLORS[4],
