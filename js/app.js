@@ -71,6 +71,7 @@
     dom.summaryTfoot = document.getElementById("summary-tfoot");
 
     dom.btnThemeToggle = document.getElementById("btn-theme-toggle");
+    dom.btnSavePng = document.getElementById("btn-save-png");
     dom.btnLoadSample = document.getElementById("btn-load-sample");
     dom.btnExport = document.getElementById("btn-export");
     dom.btnImport = document.getElementById("btn-import");
@@ -1051,11 +1052,480 @@
       global.print();
     });
 
+    if (dom.btnSavePng) {
+      dom.btnSavePng.addEventListener("click", exportTimetablePng);
+    }
+
     if (dom.btnThemeToggle) {
       dom.btnThemeToggle.addEventListener("click", function () {
         var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
         applyTheme(current === "dark" ? "light" : "dark", true);
       });
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * High-DPI Canvas PNG Exporter (theme-aware, zero external deps)
+   * ------------------------------------------------------------------ */
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    var radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    var raw = String(text || "").trim();
+    if (!raw) return [];
+    var words = raw.split(/\s+/);
+    var lines = [];
+    var current = "";
+
+    words.forEach(function (word) {
+      var test = current ? current + " " + word : word;
+      if (ctx.measureText(test).width <= maxWidth || !current) {
+        current = test;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+    });
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function exportTimetablePng() {
+    var stats = S.computeStats(state.classes);
+    var activeClasses = state.classes.filter(function (c) {
+      return c.included !== false;
+    });
+
+    var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    var palette = isDark
+      ? {
+          pageBg: "#0b1110",
+          cardBg: "#131c1a",
+          cardBorder: "#243430",
+          headerBg: "#182421",
+          axisBg: "#1a2623",
+          gridBg: "#111917",
+          evenColBg: "rgba(255, 255, 255, 0.015)",
+          gridLine: "#1b2824",
+          borderStrong: "#334842",
+          textPrimary: "#f1f5f9",
+          textSecondary: "#cbd5e1",
+          textMuted: "#94a3b8",
+          brandAccent: "#10b981",
+          danger: "#f87171",
+          blockBorder: "rgba(255, 255, 255, 0.14)",
+          modStyles: {
+            F2F: { bg: "rgba(22, 163, 74, 0.28)", fg: "#86efac" },
+            Online: { bg: "rgba(37, 99, 235, 0.30)", fg: "#93c5fd" },
+            Async: { bg: "rgba(147, 51, 234, 0.30)", fg: "#d8b4fe" },
+            Hybrid: { bg: "rgba(217, 119, 6, 0.30)", fg: "#fcd34d" }
+          }
+        }
+      : {
+          pageBg: "#f4f7f6",
+          cardBg: "#ffffff",
+          cardBorder: "#e2e8f0",
+          headerBg: "#f1f5f9",
+          axisBg: "#f8fafc",
+          gridBg: "#ffffff",
+          evenColBg: "rgba(15, 23, 42, 0.018)",
+          gridLine: "#edf2f7",
+          borderStrong: "#cbd5e1",
+          textPrimary: "#0f172a",
+          textSecondary: "#475569",
+          textMuted: "#64748b",
+          brandAccent: "#006b3f",
+          danger: "#dc2626",
+          blockBorder: "rgba(15, 23, 42, 0.14)",
+          modStyles: {
+            F2F: { bg: "#dcfce7", fg: "#166534" },
+            Online: { bg: "#dbeafe", fg: "#1e40af" },
+            Async: { bg: "#f3e8ff", fg: "#6b21a8" },
+            Hybrid: { bg: "#fef3c7", fg: "#92400e" }
+          }
+        };
+
+    var W = 1440;
+    var PAD = 28;
+    var HEADER_H = 74;
+    var COL_HEAD_H = 42;
+    var GRID_H = 1240;
+    var H = PAD * 2 + HEADER_H + COL_HEAD_H + GRID_H + 16;
+    var DPR = 2;
+
+    var canvas = document.createElement("canvas");
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    var ctx = canvas.getContext("2d");
+    ctx.scale(DPR, DPR);
+
+    var fontHeading = '"Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    var fontBody = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+    // Page background
+    ctx.fillStyle = palette.pageBg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer card
+    var cardX = PAD;
+    var cardY = PAD;
+    var cardW = W - PAD * 2;
+    var cardH = H - PAD * 2;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 14);
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.cardBorder;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Header title + stats
+    var titleX = cardX + 20;
+    var titleY = cardY + 30;
+    ctx.fillStyle = palette.textPrimary;
+    ctx.font = "800 20px " + fontHeading;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("AnimoSched — DLSU Weekly Schedule", titleX, titleY);
+
+    var campusText = stats.campusDays.length ? stats.campusDays.join(", ") : "None";
+    var subText =
+      stats.totalUnits +
+      " units  •  " +
+      stats.activeCount +
+      (stats.activeCount === 1 ? " class" : " classes") +
+      "  •  " +
+      stats.weeklyHours +
+      " hrs/wk  •  Campus: " +
+      campusText;
+    ctx.fillStyle = palette.textMuted;
+    ctx.font = "500 13px " + fontBody;
+    ctx.fillText(subText, titleX, titleY + 22);
+
+    if (stats.conflictCount > 0) {
+      var subW = ctx.measureText(subText).width;
+      ctx.fillStyle = palette.danger;
+      ctx.font = "700 13px " + fontBody;
+      ctx.fillText(
+        "  •  ⚠ " + stats.conflictCount + (stats.conflictCount === 1 ? " conflict" : " conflicts"),
+        titleX + subW,
+        titleY + 22
+      );
+    }
+
+    // Legend on right of header
+    var legendItems = [
+      { label: "F2F", color: "#16a34a" },
+      { label: "Online", color: "#2563eb" },
+      { label: "Async", color: "#9333ea" },
+      { label: "Hybrid", color: "#d97706" },
+      { label: "Conflict", color: palette.danger }
+    ];
+    ctx.font = "600 12px " + fontBody;
+    var lx = cardX + cardW - 20;
+    for (var li = legendItems.length - 1; li >= 0; li--) {
+      var item = legendItems[li];
+      var tw = ctx.measureText(item.label).width;
+      lx -= tw;
+      ctx.fillStyle = palette.textSecondary;
+      ctx.fillText(item.label, lx, titleY + 4);
+      lx -= 14;
+      ctx.beginPath();
+      ctx.arc(lx + 4, titleY, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      lx -= 14;
+    }
+
+    // Timetable frame
+    var tableX = cardX + 16;
+    var tableY = cardY + HEADER_H;
+    var tableW = cardW - 32;
+    var tableH = COL_HEAD_H + GRID_H;
+    var axisW = 88;
+    var dayW = (tableW - axisW) / 6;
+
+    ctx.save();
+    drawRoundedRect(ctx, tableX, tableY, tableW, tableH, 10);
+    ctx.clip();
+
+    // Header row
+    ctx.fillStyle = palette.headerBg;
+    ctx.fillRect(tableX, tableY, tableW, COL_HEAD_H);
+
+    // Body background
+    var bodyY = tableY + COL_HEAD_H;
+    ctx.fillStyle = palette.gridBg;
+    ctx.fillRect(tableX + axisW, bodyY, tableW - axisW, GRID_H);
+
+    // Time axis background
+    ctx.fillStyle = palette.axisBg;
+    ctx.fillRect(tableX, bodyY, axisW, GRID_H);
+
+    // Alternating even day columns
+    for (var dc = 0; dc < 6; dc++) {
+      if (dc % 2 === 1) {
+        ctx.fillStyle = palette.evenColBg;
+        ctx.fillRect(tableX + axisW + dc * dayW, bodyY, dayW, GRID_H);
+      }
+    }
+
+    // Column headers & vertical borders
+    ctx.fillStyle = palette.textPrimary;
+    ctx.font = "700 13px " + fontHeading;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Time", tableX + axisW / 2, tableY + COL_HEAD_H / 2);
+
+    C.DAYS.forEach(function (d, idx) {
+      var colX = tableX + axisW + idx * dayW;
+      ctx.fillStyle = palette.textPrimary;
+      ctx.fillText(d.short + " (" + d.code + ")", colX + dayW / 2, tableY + COL_HEAD_H / 2);
+
+      // Vertical divider
+      ctx.strokeStyle = idx === 0 ? palette.borderStrong : palette.cardBorder;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(colX + 0.5, tableY);
+      ctx.lineTo(colX + 0.5, tableY + tableH);
+      ctx.stroke();
+    });
+
+    // Header bottom line
+    ctx.strokeStyle = palette.borderStrong;
+    ctx.beginPath();
+    ctx.moveTo(tableX, bodyY + 0.5);
+    ctx.lineTo(tableX + tableW, bodyY + 0.5);
+    ctx.stroke();
+
+    // Time axis labels & horizontal grid lines
+    ctx.textAlign = "right";
+    ctx.font = "600 11.5px " + fontBody;
+    C.GRID_TICKS.forEach(function (tick, idx) {
+      if (tick.isBreak && tick.mins !== C.MAX_TIME) return;
+      var y = bodyY + ((tick.mins - C.MIN_TIME) / C.TOTAL_MINS) * GRID_H;
+
+      if (tick.mins > C.MIN_TIME && tick.mins < C.MAX_TIME) {
+        ctx.strokeStyle = palette.gridLine;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tableX + axisW, Math.round(y) + 0.5);
+        ctx.lineTo(tableX + tableW, Math.round(y) + 0.5);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = palette.textMuted;
+      var labelY = y;
+      if (idx === 0) {
+        ctx.textBaseline = "top";
+        labelY = y + 4;
+      } else if (tick.mins === C.MAX_TIME) {
+        ctx.textBaseline = "bottom";
+        labelY = y - 4;
+      } else {
+        ctx.textBaseline = "middle";
+      }
+      ctx.fillText(C.formatMins(tick.mins), tableX + axisW - 10, labelY);
+    });
+
+    // Draw schedule blocks
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+
+    C.DAYS.forEach(function (dayObj, dayIdx) {
+      var day = dayObj.code;
+      var colLeft = tableX + axisW + dayIdx * dayW;
+
+      var dayBlocks = activeClasses
+        .filter(function (cls) {
+          return cls.days.indexOf(day) !== -1;
+        })
+        .map(function (cls) {
+          return { cls: cls, startMin: cls.startMin, endMin: cls.endMin };
+        });
+
+      var laidOut = S.computeDayLayout(dayBlocks);
+
+      laidOut.forEach(function (entry) {
+        var cls = entry.cls;
+        var baseColor = cls.color || C.COLORS[0];
+        var matchColor = C.COLORS.find(function (c) {
+          return c.id === baseColor.id;
+        });
+        var color = matchColor || baseColor;
+        var isConflict = !!stats.conflictingBlockKeys[day + "::" + cls.id];
+
+        var subW = dayW / entry.colCount;
+        var bx = colLeft + entry.colIndex * subW + 4;
+        var bw = subW - 8;
+        var by = bodyY + ((entry.startMin - C.MIN_TIME) / C.TOTAL_MINS) * GRID_H + 1;
+        var bh = Math.max(40, ((entry.endMin - entry.startMin) / C.TOTAL_MINS) * GRID_H - 2);
+
+        var mod = (cls.modalities && cls.modalities[day]) || "F2F";
+        var modStyle = palette.modStyles[mod] || palette.modStyles.F2F;
+        var dayRoom = getDayRoom(cls, day);
+
+        // Pre-measure wrapped content to ensure tall enough if narrow
+        var innerX = bx + 11;
+        var innerW = Math.max(40, bw - 18);
+
+        ctx.font = "700 10px " + fontBody;
+        var pillW = ctx.measureText(mod).width + 10;
+        var codeMaxW = Math.max(36, innerW - pillW - 6);
+
+        ctx.font = "800 13px " + fontHeading;
+        var titleStr = cls.code + (cls.section ? " " + cls.section : "");
+        var titleLines = wrapCanvasText(ctx, titleStr, codeMaxW);
+
+        ctx.font = "600 11.5px " + fontBody;
+        var timeLines = wrapCanvasText(ctx, C.formatRangeCompact(cls.startMin, cls.endMin), innerW);
+
+        ctx.font = "700 12px " + fontBody;
+        var roomLines = dayRoom ? wrapCanvasText(ctx, "Rm " + dayRoom, innerW) : [];
+
+        ctx.font = "500 11.5px " + fontBody;
+        var profLines = wrapCanvasText(ctx, cls.professor, innerW);
+
+        var neededH =
+          14 +
+          titleLines.length * 16 +
+          timeLines.length * 15 +
+          roomLines.length * 15 +
+          profLines.length * 15 +
+          (isConflict ? 16 : 0);
+        var drawH = Math.max(bh, neededH);
+
+        // Block container
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, bw, drawH, 8);
+        ctx.fillStyle = isDark ? color.darkBg || "#112822" : color.bg || "#ecfdf5";
+        ctx.fill();
+
+        // Conflict diagonal stripes
+        if (isConflict) {
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = isDark ? "rgba(248, 113, 113, 0.16)" : "rgba(220, 38, 38, 0.10)";
+          ctx.lineWidth = 6;
+          for (var s = -drawH; s < bw + drawH; s += 16) {
+            ctx.beginPath();
+            ctx.moveTo(bx + s, by);
+            ctx.lineTo(bx + s + drawH, by + drawH);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Left accent stripe
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, bw, drawH, 8);
+        ctx.clip();
+        ctx.fillStyle = isConflict ? palette.danger : color.accent;
+        ctx.fillRect(bx, by, 4.5, drawH);
+        ctx.restore();
+
+        // Border
+        drawRoundedRect(ctx, bx, by, bw, drawH, 8);
+        ctx.strokeStyle = isConflict ? palette.danger : palette.blockBorder;
+        ctx.lineWidth = isConflict ? 2 : 1;
+        ctx.stroke();
+
+        // Modality pill top-right
+        var pillX = bx + bw - pillW - 7;
+        var pillY = by + 7;
+        drawRoundedRect(ctx, pillX, pillY, pillW, 17, 4);
+        ctx.fillStyle = modStyle.bg;
+        ctx.fill();
+        ctx.fillStyle = modStyle.fg;
+        ctx.font = "700 10px " + fontBody;
+        ctx.fillText(mod, pillX + 5, pillY + 3.5);
+
+        // Text lines
+        var ty = by + 7;
+        ctx.fillStyle = palette.textPrimary;
+        ctx.font = "800 13px " + fontHeading;
+        titleLines.forEach(function (line) {
+          ctx.fillText(line, innerX, ty);
+          ty += 16;
+        });
+
+        ty += 1;
+        ctx.fillStyle = palette.textPrimary;
+        ctx.globalAlpha = 0.88;
+        ctx.font = "600 11.5px " + fontBody;
+        timeLines.forEach(function (line) {
+          ctx.fillText(line, innerX, ty);
+          ty += 15;
+        });
+        ctx.globalAlpha = 1;
+
+        if (roomLines.length) {
+          ty += 1;
+          ctx.fillStyle = palette.textPrimary;
+          ctx.font = "700 12px " + fontBody;
+          roomLines.forEach(function (line) {
+            ctx.fillText(line, innerX, ty);
+            ty += 15;
+          });
+        }
+
+        if (profLines.length) {
+          ctx.fillStyle = palette.textSecondary;
+          ctx.font = "500 11.5px " + fontBody;
+          profLines.forEach(function (line) {
+            ctx.fillText(line, innerX, ty);
+            ty += 15;
+          });
+        }
+
+        if (isConflict) {
+          ty += 2;
+          ctx.fillStyle = palette.danger;
+          ctx.font = "800 11px " + fontBody;
+          ctx.fillText("⚠ Conflict", innerX, ty);
+        }
+
+        ctx.restore();
+      });
+    });
+
+    ctx.restore();
+
+    // Outer table border
+    drawRoundedRect(ctx, tableX, tableY, tableW, tableH, 10);
+    ctx.strokeStyle = palette.cardBorder;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Trigger PNG download
+    function triggerDownload(href, shouldRevoke) {
+      var a = document.createElement("a");
+      a.href = href;
+      a.download = "dlsu-schedule.png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (shouldRevoke) {
+        setTimeout(function () {
+          URL.revokeObjectURL(href);
+        }, 1000);
+      }
+    }
+
+    if (canvas.toBlob) {
+      canvas.toBlob(function (blob) {
+        if (!blob) return;
+        triggerDownload(URL.createObjectURL(blob), true);
+      }, "image/png");
+    } else {
+      triggerDownload(canvas.toDataURL("image/png"), false);
     }
   }
 

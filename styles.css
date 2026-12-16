@@ -197,6 +197,11 @@ button {
   width: 100%;
 }
 
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 .text-btn {
   background: none;
   border: none;
@@ -872,6 +877,14 @@ button {
 }
 
 /* Timetable Visualizer */
+.visualizer-header-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
 .legend {
   display: flex;
   align-items: center;
